@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>P2P Nexus TTRPG Platform</title>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        :root {
+            --bg-main: #121214;
+            --bg-card: #1a1a1e;
+            --bg-input: #26262b;
+            --primary: #6366f1;
+            --primary-hover: #4f46e5;
+            --accent: #10b981;
+            --text-main: #f4f4f5;
+            --text-muted: #a1a1aa;
+            --danger: #ef4444;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 900px;
+        }
+
+        .card {
+            background-color: var(--bg-card);
+            border: 1px solid #2e2e33;
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+
+        h1, h2, h3, h4 { margin-top: 0; color: #fff; }
+        label { display: block; margin-bottom: 6px; font-weight: 500; font-size: 14px; }
+        
+        input, select, textarea {
+            width: 100%;
+            padding: 10px;
+            background-color: var(--bg-input);
+            border: 1px solid #3f3f46;
+            border-radius: 6px;
+            color: #fff;
+            box-sizing: border-box;
+            margin-bottom: 16px;
+            font-size: 15px;
+        }
+
+        input:focus, select:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+
+        button {
+            background-color: var(--primary);
+            color: #fff;
+            border: none;
+            padding: 10px 16px;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+            font-size: 15px;
+        }
+
+        button:hover { background-color: var(--primary-hover); }
+        button.secondary { background-color: #3f3f46; }
+        button.secondary:hover { background-color: #52525b; }
+        button.success { background-color: var(--accent); }
+        button.danger { background-color: var(--danger); }
+
+        .flex-group { display: flex; gap: 12px; align-items: center; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        .hidden { display: none !important; }
+
+        /* Log styling */
+        .log-box {
+            background-color: #09090b;
+            border-radius: 6px;
+            padding: 12px;
+            height: 200px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 13px;
+            border: 1px solid #27272a;
+        }
+        .log-entry { margin-bottom: 6px; line-height: 1.4; color: #e4e4e7; }
+        .log-entry .timestamp { color: var(--text-muted); margin-right: 6px; }
+        .log-entry .gm-secret { color: #f59e0b; font-style: italic; }
+
+        /* Item lists */
+        .item-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+        .item-row {
+            background: var(--bg-input);
+            padding: 12px;
+            border-radius: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border: 1px solid #3f3f46;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div id="view-landing" class="card">
+            <h2>Welcome to P2P Nexus TTRPG</h2>
+            <label for="user-name">Your Profile Name</label>
+            <input type="text" id="user-name" placeholder="Enter your handle (e.g., MattMercer, Cloud)">
+            
+            <div class="grid-2">
+                <button id="btn-choose-gm" class="success">👑 Continue as Game Master</button>
+                <button id="btn-choose-player">⚔️ Continue as Player</button>
+            </div>
+        </div>
+
+        <div id="view-gm-dash" class="card hidden">
+            <div class="flex-group" style="justify-content: space-between;">
+                <h2>👑 Game Master Hub</h2>
+                <button class="secondary btn-back-landing">Leave</button>
+            </div>
+            <p>Welcome back, <span class="gm-profile-name" style="color:var(--accent); font-weight:bold;"></span></p>
+            <hr style="border-color: #2e2e33; margin: 20px 0;">
+
+            <div class="grid-2">
+                <div>
+                    <h3>Session Operations</h3>
+                    <button id="btn-gm-create-room" class="success" style="width: 100%; padding: 15px;">Create New Live Game Room</button>
+                </div>
+                <div>
+                    <h3>NPC & Monster Library</h3>
+                    <button id="btn-toggle-library" class="secondary" style="width: 100%; padding: 15px;">Open/Close Library Manager</button>
+                </div>
+            </div>
+
+            <div id="panel-library" class="card hidden" style="margin-top: 20px; background: #202026;">
+                <h3>Manage Library (localStorage)</h3>
+                <div class="item-list" id="npc-list"></div>
+                
+                <h4>Add New NPC/Monster</h4>
+                <div class="grid-2">
+                    <input type="text" id="npc-name" placeholder="Name (e.g., Goblin Raider)">
+                    <input type="text" id="npc-type" placeholder="Type/Class (e.g., Humanoid/Fiend)">
+                </div>
+                <div class="grid-2">
+                    <input type="number" id="npc-hp" placeholder="Max HP" value="30">
+                    <button id="btn-save-npc" class="success">Add to Library</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="view-player-dash" class="card hidden">
+            <div class="flex-group" style="justify-content: space-between;">
+                <h2>⚔️ Player Headquarters</h2>
+                <button class="secondary btn-back-landing">Leave</button>
+            </div>
+            <p>Welcome back, <span class="player-profile-name" style="color:var(--primary); font-weight:bold;"></span></p>
+            <hr style="border-color: #2e2e33; margin: 20px 0;">
+
+            <div id="panel-char-select">
+                <h3>Select or Create a Character</h3>
+                <div class="item-list" id="character-list"></div>
+                <button id="btn-show-char-creator" class="success">➕ Create New Character</button>
+            </div>
+
+            <div id="panel-char-creator" class="card hidden" style="background: #202026; padding: 16px;">
+                <h3>New Character Builder</h3>
+                <div class="grid-2">
+                    <div>
+                        <label>Character Name</label>
+                        <input type="text" id="char-name" placeholder="e.g., Jaxon Ironheart">
+                    </div>
+                    <div>
+                        <label>Class</label>
+                        <select id="char-class">
+                            <option>Fighter</option><option>Wizard</option><option>Rogue</option><option>Cleric</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid-2">
+                    <div>
+                        <label>Race</label>
+                        <select id="char-race">
+                            <option>Human</option><option>Elf</option><option>Dwarf</option><option>Halfling</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>Level</label>
+                        <input type="number" id="char-level" value="1" min="1">
+                    </div>
+                </div>
+                <h4>Attributes & Core Stats</h4>
+                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;">
+                    <div><label>STR</label><input type="number" id="stat-str" value="10"></div>
+                    <div><label>DEX</label><input type="number" id="stat-dex" value="10"></div>
+                    <div><label>CON</label><input type="number" id="stat-con" value="10"></div>
+                    <div><label>INT</label><input type="number" id="stat-int" value="10"></div>
+                    <div><label>WIS</label><input type="number" id="stat-wis" value="10"></div>
+                    <div><label>CHA</label><input type="number" id="stat-cha" value="10"></div>
+                </div>
+                <label>Skills / Special Traits (Comma separated)</label>
+                <input type="text" id="char-skills" placeholder="Darkvision, Stealth, Acrobatics">
+                
+                <div class="flex-group">
+                    <button id="btn-save-character" class="success">Save Character</button>
+                    <button id="btn-cancel-char-creator" class="secondary">Cancel</button>
+                </div>
+            </div>
+
+            <div id="panel-join-lobby" class="hidden" style="margin-top:20px;">
+                <hr style="border-color: #2e2e33; margin: 20px 0;">
+                <h3>Join an Active Game Room</h3>
+                <p>Selected Character: <strong id="selected-char-display" style="color:var(--primary)">None</strong></p>
+                <div class="flex-group">
+                    <input type="text" id="input-join-room-id" placeholder="Paste GM's Game Room ID here..." style="margin-bottom:0;">
+                    <button id="btn-submit-join" class="success">Connect to Room</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="view-game-room" class="card hidden">
+            <div class="flex-group" style="justify-content: space-between; margin-bottom: 12px;">
+                <h2 id="room-headline">🔴 Active Session</h2>
+                <button id="btn-leave-room" class="danger">Disconnect</button>
+            </div>
+            <div id="room-id-banner" class="card" style="background:#09090b; padding:12px; font-weight:bold; text-align:center; border-color:var(--primary);">
+                Room Connection Token: <span id="text-current-room-id" style="color:var(--accent);">---</span>
+            </div>
+
+            <div class="grid-2">
+                <div>
+                    <h3>Actions & Dice Rolling</h3>
+                    
+                    <div class="card" style="background:var(--bg-input); padding:12px;">
+                        <h4>Pure Manual Roll</h4>
+                        <div class="flex-group">
+                            <select id="dice-type" style="margin-bottom:0; width:80px;">
+                                <option value="20">D20</option><option value="12">D12</option><option value="10">D10</option>
+                                <option value="8">D8</option><option value="6">D6</option><option value="4">D4</option>
+                            </select>
+                            <button id="btn-roll-pure">Roll Dice</button>
+                        </div>
+                    </div>
+
+                    <div id="gm-room-controls" class="hidden card" style="background:var(--bg-input); padding:12px; margin-top:12px;">
+                        <h4>GM Controls</h4>
+                        <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+                            <input type="checkbox" id="gm-secret-roll" style="width:auto; margin:0;"> Roll Privately (Secret from players)
+                        </label>
+                    </div>
+
+                    <div id="player-room-controls" class="hidden card" style="background:var(--bg-input); padding:12px; margin-top:12px;">
+                        <h4>Character Ability Modifiers</h4>
+                        <div class="item-list" id="player-skill-actions"></div>
+                    </div>
+                </div>
+
+                <div>
+                    <h3>Live Session Broadcast Log</h3>
+                    <div class="log-box" id="main-action-log"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Initialization and Global State ---
+        let profileName = "";
+        let globalRole = ""; // "GM" or "Player"
+        let activeCharacter = null; 
+        let peer = null;
+        let p2pConnections = []; // GM arrays tracking connections
+        let playerServerConn = null; // Player anchor link back to GM
+
+        // --- View Switching Engines ---
+        function switchView(viewId) {
+            document.getElementById('view-landing').classList.add('hidden');
+            document.getElementById('view-gm-dash').classList.add('hidden');
+            document.getElementById('view-player-dash').classList.add('hidden');
+            document.getElementById('view-game-room').classList.add('hidden');
+            document.getElementById(viewId).classList.remove('hidden');
+        }
+
+        // --- Landing Setup Handles ---
+        document.getElementById('btn-choose-gm').addEventListener('click', () => {
+            const val = document.getElementById('user-name').value.trim();
+            if(!val) return alert("Please establish a profile name first!");
+            profileName = val;
+            globalRole = "GM";
+            document.querySelectorAll('.gm-profile-name').forEach(el => el.innerText = profileName);
+            renderLibrary();
+            switchView('view-gm-dash');
+        });
+
+        document.getElementById('btn-choose-player').addEventListener('click', () => {
+            const val = document.getElementById('user-name').value.trim();
+            if(!val) return alert("Please establish a profile name first!");
+            profileName = val;
+            globalRole = "Player";
+            document.querySelectorAll('.player-profile-name').forEach(el => el.innerText = profileName);
+            renderCharacters();
+            switchView('view-player-dash');
+        });
+
+        document.querySelectorAll('.btn-back-landing').forEach(btn => {
+            btn.addEventListener('click', () => switchView('view-landing'));
+        });
+
+        // =========================================================
+        // LOCALSTORAGE ENGINE - GM LIBRARY & PLAYER CHARACTER LISTS
+        // =========================================================
+        function getLocalStorageData(key) {
+            return JSON.parse(localStorage.getItem(key) || '[]');
+        }
+        function saveLocalStorageData(key, data) {
+            localStorage.setItem(key, JSON.stringify(data));
+        }
+
+        // GM Library Functions
+        document.getElementById('btn-toggle-library').addEventListener('click', () => {
+            document.getElementById('panel-library').classList.toggle('hidden');
+        });
+
+        document.getElementById('btn-save-npc').addEventListener('click', () => {
+            const name = document.getElementById('npc-name').value.trim();
+            const type = document.getElementById('npc-type').value.trim();
+            const hp = parseInt(document.getElementById('npc-hp').value) || 10;
+            if(!name || !type) return alert("Please populate Name and Type parameters");
+
+            const list = getLocalStorageData('ttrpg_npc_library');
+            list.push({ id: Date.now().toString(), name, type, hp });
+            saveLocalStorageData('ttrpg_npc_library', list);
+            
+            document.getElementById('npc-name').value = '';
+            document.getElementById('npc-type').value = '';
+            renderLibrary();
+        });
+
+        function renderLibrary() {
+            const target = document.getElementById('npc-list');
+            target.innerHTML = '';
+            const data = getLocalStorageData('ttrpg_npc_library');
+            if(data.length === 0) target.innerHTML = `<p style="color:var(--text-muted); font-size:14px;">Library is empty.</p>`;
+            data.forEach(npc => {
+                const row = document.createElement('div');
+                row.className = 'item-row';
+                row.innerHTML = `<div><strong>${npc.name}</strong> (${npc.type}) <span style="color:var(--danger)">HP: ${npc.hp}</span></div>
+                                 <button class="danger" style="padding:4px 8px; font-size:12px;" onclick="deleteNpc('${npc.id}')">Delete</button>`;
+                target.appendChild(row);
+            });
+        }
+        function deleteNpc(id) {
+            let data = getLocalStorageData('ttrpg_npc_library');
+            data = data.filter(item => item.id !== id);
+            saveLocalStorageData('ttrpg_npc_library', data);
+            renderLibrary();
+        }
+
+        // Player Characters Sheet Management
+        document.getElementById('btn-show-char-creator').addEventListener('click', () => {
+            document.getElementById('panel-char-creator').classList.remove('hidden');
+            document.getElementById('panel-char-select').classList.add('hidden');
+        });
+        document.getElementById('btn-cancel-char-creator').addEventListener('click', () => {
+            document.getElementById('panel-char-creator').classList.add('hidden');
+            document.getElementById('panel-char-select').classList.remove('hidden');
+        });
+
+        document.getElementById('btn-save-character').addEventListener('click', () => {
+            const name = document.getElementById('char-name').value.trim();
+            if(!name) return alert("Character needs a designation name.");
+            
+            const newChar = {
+                id: Date.now().toString(),
+                name,
+                class: document.getElementById('char-class').value,
+                race: document.getElementById('char-race').value,
+                level: parseInt(document.getElementById('char-level').value) || 1,
+                stats: {
+                    STR: parseInt(document.getElementById('stat-str').value) || 10,
+                    DEX: parseInt(document.getElementById('stat-dex').value) || 10,
+                    CON: parseInt(document.getElementById('stat-con').value) || 10,
+                    INT: parseInt(document.getElementById('stat-int').value) || 10,
+                    WIS: parseInt(document.getElementById('stat-wis').value) || 10,
+                    CHA: parseInt(document.getElementById('stat-cha').value) || 10
+                },
+                skills: document.getElementById('char-skills').value.split(',').map(s => s.trim()).filter(Boolean)
+            };
+
+            const chars = getLocalStorageData('ttrpg_player_chars');
+            chars.push(newChar);
+            saveLocalStorageData('ttrpg_player_chars', chars);
+
+            // Clean form inputs
+            document.getElementById('char-name').value = '';
+            document.getElementById('panel-char-creator').classList.add('hidden');
+            document.getElementById('panel-char-select').classList.remove('hidden');
+            renderCharacters();
+        });
+
+        function renderCharacters() {
+            const target = document.getElementById('character-list');
+            target.innerHTML = '';
+            const data = getLocalStorageData('ttrpg_player_chars');
+            if(data.length === 0) target.innerHTML = `<p style="color:var(--text-muted); font-size:14px;">No characters created yet.</p>`;
+            data.forEach(char => {
+                const row = document.createElement('div');
+                row.className = 'item-row';
+                row.innerHTML = `<div><strong>${char.name}</strong> - Lvl ${char.level} ${char.race} ${char.class}</div>
+                                 <div class="flex-group">
+                                    <button class="success" style="padding:6px 10px; font-size:13px;" onclick="selectCharacter('${char.id}')">Select</button>
+                                    <button class="danger" style="padding:6px 10px; font-size:13px;" onclick="deleteCharacter('${char.id}')">X</button>
+                                 </div>`;
+                target.appendChild(row);
+            });
+        }
+        function deleteCharacter(id) {
+            let data = getLocalStorageData('ttrpg_player_chars');
+            data = data.filter(item => item.id !== id);
+            saveLocalStorageData('ttrpg_player_chars', data);
+            if (activeCharacter && activeCharacter.id === id) {
+                activeCharacter = null;
+                document.getElementById('panel-join-lobby').classList.add('hidden');
+            }
+            renderCharacters();
+        }
+
+        function selectCharacter(id) {
+            const data = getLocalStorageData('ttrpg_player_chars');
+            activeCharacter = data.find(c => c.id === id);
+            if(activeCharacter) {
+                document.getElementById('selected-char-display').innerText = `${activeCharacter.name} (Level ${activeCharacter.level} ${activeCharacter.class})`;
+                document.getElementById('panel-join-lobby').classList.remove('hidden');
+                
+                // Set up the context ability action button layouts for the room view
+                const listContainer = document.getElementById('player-skill-actions');
+                listContainer.innerHTML = '';
+                Object.keys(activeCharacter.stats).forEach(stat => {
+                    const mod = Math.floor((activeCharacter.stats[stat] - 10) / 2);
+                    const formattedMod = mod >= 0 ? `+${mod}` : `${mod}`;
+                    const div = document.createElement('div');
+                    div.className = 'item-row';
+                    div.style.padding = '8px';
+                    div.innerHTML = `<span>${stat} (${activeCharacter.stats[stat]}) [${formattedMod}]</span>
+                                     <button style="padding:4px 8px; font-size:12px;" onclick="rollAttribute('${stat}', ${mod})">Roll D20</button>`;
+                    listContainer.appendChild(div);
+                });
+            }
+        }
+
+        // =========================================================
+        // 5. P2P NETWORKING ENGINE (WEBRTC IMPLEMENTATION via PEERJS)
+        // =========================================================
+        function appendToLog(text, isSecret = false) {
+            const logBox = document.getElementById('main-action-log');
+            const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const element = document.createElement('div');
+            element.className = 'log-entry';
+            if(isSecret) {
+                element.innerHTML = `<span class="timestamp">[${time}]</span><span class="gm-secret">[SECRET GM ROLL] ${text}</span>`;
+            } else {
+                element.innerHTML = `<span class="timestamp">[${time}]</span><span>${text}</span>`;
+            }
+            logBox.appendChild(element);
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+
+        // Action Message Types Blueprint
+        function makePayload(type, origin, content) {
+            return { type, origin, content, id: Math.random().toString(36).substring(2, 9) };
+        }
+
+        // --- GM Network Server Activation ---
+        document.getElementById('btn-gm-create-room').addEventListener('click', () => {
+            const token = `room-${Math.random().toString(36).substring(2, 8)}`;
+            peer = new Peer(token);
+
+            peer.on('open', (id) => {
+                switchView('view-game-room');
+                document.getElementById('room-headline').innerText = `👑 Master Session Space`;
+                document.getElementById('text-current-room-id').innerText = id;
+                document.getElementById('gm-room-controls').classList.remove('hidden');
+                document.getElementById('player-room-controls').classList.add('hidden');
+                
+                p2pConnections = [];
+                appendToLog(`Game Room generated securely. Waiting for connections...`);
+            });
+
+            peer.on('connection', (conn) => {
+                p2pConnections.push(conn);
+                
+                conn.on('data', (data) => {
+                    handleIncomingPayload(data, conn);
+                });
+
+                conn.on('close', () => {
+                    p2pConnections = p2pConnections.filter(c => c !== conn);
+                    appendToLog(`A connection window was closed.`);
+                });
+            });
+            
+            peer.on('error', (err) => {
+                alert(`Signaling server conflict: ${err.type}`);
+            });
+        });
+
+        // --- Player Client Connection Activation ---
+        document.getElementById('btn-submit-join').addEventListener('click', () => {
+            const targetRoomId = document.getElementById('input-join-room-id').value.trim();
+            if(!targetRoomId) return alert("Must enter targeted GM Token ID.");
+
+            peer = new Peer(); // Free ephemeral ID assignment
+            
+            peer.on('open', () => {
+                playerServerConn = peer.connect(targetRoomId);
+                
+                playerServerConn.on('open', () => {
+                    switchView('view-game-room');
+                    document.getElementById('room-headline').innerText = `⚔️ Active Player Room`;
+                    document.getElementById('text-current-room-id').innerText = targetRoomId;
+                    document.getElementById('gm-room-controls').classList.add('hidden');
+                    document.getElementById('player-room-controls').classList.remove('hidden');
+                    
+                    // Send join verification handshake along with character profile signature
+                    const payload = makePayload('JOIN', profileName, { charName: activeCharacter.name });
+                    playerServerConn.send(payload);
+                });
+
+                playerServerConn.on('data', (data) => {
+                    handleIncomingPayload(data, null);
+                });
+
+                playerServerConn.on('close', () => {
+                    alert("GM closed connection or dropped workspace.");
+                    exitRoomCleanly();
+                });
+            });
+        });
+
+        // --- Routing Table / Central Message Broker ---
+        function handleIncomingPayload(payload, nativeConn) {
+            switch(payload.type) {
+                case 'JOIN':
+                    appendToLog(`⚡ ${payload.origin} joined the game sandbox styling as [${payload.content.charName}].`);
+                    if(globalRole === 'GM') broadcastToAllPlayers(payload);
+                    break;
+                
+                case 'ROLL':
+                    appendToLog(`🎲 ${payload.origin} executed action roll: ${payload.content.summary}`);
+                    if(globalRole === 'GM') broadcastToAllPlayers(payload);
+                    break;
+
+                case 'BROADCAST':
+                    // Players receive the verified action logs evaluated out from the central GM hub
+                    if(globalRole === 'Player') {
+                        appendToLog(payload.content.msg);
+                    }
+                    break;
+            }
+        }
+
+        function broadcastToAllPlayers(incomingPayload) {
+            // GM acts as the distribution hub to write standard text back into everyone's viewport
+            let systemFormattedLog = "";
+            if (incomingPayload.type === 'JOIN') {
+                systemFormattedLog = `⚡ ${incomingPayload.origin} has entered the room space handling [${incomingPayload.content.charName}].`;
+            } else if (incomingPayload.type === 'ROLL') {
+                systemFormattedLog = `🎲 ${incomingPayload.origin}: ${incomingPayload.content.summary}`;
+            }
+
+            const outbound = makePayload('BROADCAST', 'GM_SERVER', { msg: systemFormattedLog });
+            p2pConnections.forEach(conn => conn.send(outbound));
+        }
+
+        // =========================================================
+        // 6. GAME CONTROL INTERACTION MECHANICS
+        // =========================================================
+        
+        // Manual Action Roller Execution
+        document.getElementById('btn-roll-pure').addEventListener('click', () => {
+            const sides = parseInt(document.getElementById('dice-type').value);
+            const roll = Math.floor(Math.random() * sides) + 1;
+            const summary = `Rolled a raw D${sides} resulting in: **${roll}**`;
+            
+            processDiceRollOutput(summary);
+        });
+
+        // Player Characteristic Ability Checks Mechanics Engine
+        function rollAttribute(statName, modifier) {
+            const roll = Math.floor(Math.random() * 20) + 1;
+            const total = roll + modifier;
+            const sign = modifier >= 0 ? '+' : '';
+            const summary = `Performed ${statName} check! Base D20: ${roll} (${sign}${modifier}) = **Total: ${total}** [Character: ${activeCharacter.name}]`;
+            
+            processDiceRollOutput(summary);
+        }
+
+        // Dynamic State Delivery Matrix Resolver
+        function processDiceRollOutput(summaryText) {
+            if (globalRole === 'GM') {
+                const isSecret = document.getElementById('gm-secret-roll').checked;
+                if(isSecret) {
+                    // Show only to GM log, do not transmit downstream
+                    appendToLog(summaryText, true);
+                } else {
+                    // Post locally, broadcast downstream
+                    appendToLog(`👑 GM: ${summaryText}`);
+                    const outbound = makePayload('BROADCAST', 'GM_SERVER', { msg: `👑 GM: ${summaryText}` });
+                    p2pConnections.forEach(conn => conn.send(outbound));
+                }
+            } else {
+                // Send up to the GM node for validation parsing & cascading distribution mapping
+                const payload = makePayload('ROLL', profileName, { summary: summaryText });
+                if(playerServerConn) playerServerConn.send(payload);
+            }
+        }
+
+        // Clean Room Disconnection Lifecycle Teardown Loops
+        document.getElementById('btn-leave-room').addEventListener('click', () => {
+            exitRoomCleanly();
+        });
+
+        function exitRoomCleanly() {
+            if(peer) peer.destroy();
+            p2pConnections = [];
+            playerServerConn = null;
+            document.getElementById('main-action-log').innerHTML = '';
+            
+            if(globalRole === 'GM') {
+                switchView('view-gm-dash');
+            } else {
+                switchView('view-player-dash');
+            }
+        }
+    </script>
+</body>
+</html>
